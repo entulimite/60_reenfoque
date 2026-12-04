@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Rejilla Aleatoria 00-99</title>
+  <style>
+    html, body {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: #f0f0f0;
+      font-family: Arial, sans-serif;
+    }
+    #contenedor-juego {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      width: 100%;
+      max-width: 520px;
+      padding: 5px;
+    }
+    h3 {
+      margin: 5px 0;
+      text-align: center;
+    }
+    .botones {
+      display: flex;
+      gap: 10px;
+      margin: 10px 0;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    button {
+      padding: 10px 15px;
+      font-size: 14px;
+      border: none;
+      border-radius: 8px;
+      background: #0077cc;
+      color: white;
+      cursor: pointer;
+      transition: background 0.3s;
+    }
+    button:hover { background: #005fa3; }
+    #historico {
+      margin-top: 10px;
+      font-size: 14px;
+      text-align: center;
+    }
+    #rejilla {
+      display: grid;
+      grid-template-columns: repeat(10, 1fr);
+      width: 95vw;
+      max-width: 500px;
+      gap: 2px;
+      margin: 10px auto;
+    }
+    #rejilla div {
+      aspect-ratio: 1/1;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: #fff;
+      border: 1px solid #555;
+      font-weight: bold;
+      font-size: clamp(12px, 3vw, 18px);
+      cursor: pointer;
+      transition: background 0.3s;
+    }
+    .marcado { background: #f44336; color: white; cursor: default; }
+    .error { background: #000; color: white; animation: parpadeo 0.5s; }
+    @keyframes parpadeo {
+      0% { background: #000; }
+      100% { background: #fff; color: black; }
+    }
+    audio { display: none; }
+  </style>
+</head>
+<body>
+  <div id="contenedor-juego">
+    <h3 id="estado">Presiona "Nueva Rejilla" para iniciar</h3>
+    <h3 id="cronometro">Tiempo: 00:59</h3>
+
+    <div class="botones">
+      <button onclick="generarRejilla()">Nueva Rejilla</button>
+    </div>
+
+    <div id="rejilla"></div>
+    <div id="historico">Histórico: -</div>
+  </div>
+
+  <audio id="beep" src="https://www.soundjay.com/buttons/sounds/beep-07.mp3"></audio>
+
+  <script>
+    let siguiente = 0;
+    let intervalo = null;
+    let tiempoRestante = 59;
+    let juegoActivo = false;
+    let historico = JSON.parse(localStorage.getItem("historicoJuego")) || [];
+
+    mostrarHistorico();
+
+    function generarRejilla() {
+      // Reiniciar variables SIEMPRE
+      siguiente = 0;
+      clearInterval(intervalo);
+      tiempoRestante = 59;
+      juegoActivo = true;
+
+      document.getElementById("estado").textContent = "Selecciona: 00";
+      document.getElementById("cronometro").textContent = "Tiempo: 00:59";
+
+      // Crear números aleatorios
+      let numeros = Array.from({length: 100}, (_, i) => i.toString().padStart(2, '0'));
+      for (let i = numeros.length - 1; i > 0; i--) {
+        let j = Math.floor(Math.random() * (i + 1));
+        [numeros[i], numeros[j]] = [numeros[j], numeros[i]];
+      }
+
+      const rejillaDiv = document.getElementById("rejilla");
+      rejillaDiv.innerHTML = "";
+
+      numeros.forEach(num => {
+        let celda = document.createElement("div");
+        celda.textContent = num;
+        celda.addEventListener("click", () => seleccionar(celda));
+        rejillaDiv.appendChild(celda);
+      });
+
+      intervalo = setInterval(actualizarCronometro, 1000);
+    }
+
+    function seleccionar(celda) {
+      if (!juegoActivo) return;
+      let valor = parseInt(celda.textContent, 10);
+
+      if (valor === siguiente) {
+        // Marcar y bloquear
+        celda.classList.add("marcado");
+        celda.style.pointerEvents = "none"; 
+        siguiente++;
+
+        if (siguiente <= 99) {
+          document.getElementById("estado").textContent =
+            "Selecciona: " + siguiente.toString().padStart(2, '0');
+        } else {
+          terminarJuego("🎉 ¡Has terminado!");
+        }
+
+        // Reordenar celdas restantes
+        reorganizarCeldas();
+      } else {
+        celda.classList.add("error");
+        setTimeout(() => celda.classList.remove("error"), 500);
+      }
+    }
+
+    function reorganizarCeldas() {
+      const rejillaDiv = document.getElementById("rejilla");
+      const celdas = Array.from(rejillaDiv.children);
+      const noMarcadas = celdas.filter(c => !c.classList.contains("marcado"));
+
+      // Extraer números no marcados
+      let numeros = noMarcadas.map(c => c.textContent);
+
+      // Barajar
+      for (let i = numeros.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [numeros[i], numeros[j]] = [numeros[j], numeros[i]];
+      }
+
+      // Reasignar a las celdas no marcadas
+      noMarcadas.forEach((c, i) => {
+        c.textContent = numeros[i];
+      });
+    }
+
+    function actualizarCronometro() {
+      if (!juegoActivo) return;
+      if (tiempoRestante <= 0) {
+        terminarJuego("⏳ Tiempo agotado. Sigue mejorando.");
+        return;
+      }
+      tiempoRestante--;
+      if (tiempoRestante <= 5) {
+        document.getElementById("beep").play();
+        if (navigator.vibrate) navigator.vibrate(300);
+      }
+      let minutos = Math.floor(tiempoRestante / 60).toString().padStart(2, '0');
+      let segundos = (tiempoRestante % 60).toString().padStart(2, '0');
+      document.getElementById("cronometro").textContent = `Tiempo: ${minutos}:${segundos}`;
+    }
+
+    function terminarJuego(mensaje) {
+      clearInterval(intervalo);
+      juegoActivo = false;
+      document.getElementById("estado").textContent = mensaje;
+
+      let completados = siguiente;
+      let tiempoUsado = 59 - tiempoRestante;
+      let registro = `${tiempoUsado.toString().padStart(2,'0')}s (${completados} números)`;
+
+      historico.unshift(registro);
+      historico = historico.slice(0, 5);
+      localStorage.setItem("historicoJuego", JSON.stringify(historico));
+      mostrarHistorico();https://github.com/entulimite/60_reenfoque/tree/main
+    }
+
+    function mostrarHistorico() {
+      if (historico.length === 0) {
+        document.getElementById("historico").textContent = "Histórico: -";
+      } else {
+        document.getElementById("historico").textContent = "Histórico: " + historico.join(" | ");
+      }
+    }
+  </script>
+</body>
+</html>
